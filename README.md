@@ -1,5 +1,7 @@
 # ECHO: THE LAST SIGNAL
 
+*ECHO: THE LAST SIGNAL — a dark-fantasy platformer about the last light in a world that lost all sound (related search: “ECHO last light”). By Jalitha Supeshala.*
+
 A 2D dark-fantasy action platformer.
 
 After **The Great Quiet** stole all sound from the world, hero **Nero** sets out to find his missing sister **Lira**. **Nyra**, the winged Echo Guardian, grants him the powers of **Shadow Dash** and **Resonance Bind** for the journey.
