@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ECHO: The Last Signal</title>
+  <link rel="stylesheet" href="css/style.css?v=63" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+      <defs>
+        <filter id="echo-gothic-sharp" color-interpolation-filters="sRGB">
+          <feConvolveMatrix order="3" kernelMatrix="0 -0.32 0 -0.32 2.28 -0.32 0 -0.32 0" preserveAlpha="true" />
+        </filter>
+      </defs>
+    </svg>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Minimalist Cinematic Dark Fantasy Loading Screen (Supports optional assets/ui/loading_bg.png!) -->
+    <div id="loading-overlay" class="loading-overlay hidden fade-out">
+      <img
+        src="assets/ui/loading_bg.png"
+        alt=""
+        class="loading-bg-art"
+        draggable="false"
+        onerror="this.style.display='none'"
+      />
+      <div class="loading-vignette"></div>
+      <div class="loading-minimal">
+        <div class="loading-word">LOADING<span class="loading-dots"></span></div>
+        <div class="loading-hairline-track">
+          <div id="loading-fill" class="loading-hairline-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cinematic Skip Button -->
+    <button id="btn-skip" class="skip-btn hidden" aria-label="Skip Cinematic">
+      <img src="assets/ui/btn_skip.png" alt="" class="skip-bg" draggable="false" onerror="this.style.display='none'" />
+      <span class="skip-label">SKIP ▸▸</span>
+    </button>
+
+    <!-- V41 LETTERBOX: cinematic black bars (top + bottom). Shown ONLY
+         while body.in-cinematic is on (any cutscene: opening, Nyra/Titan
+         dialogue, boss-victory scene). Pure DOM bars — they cover every
+         cutscene uniformly, including StorySystem sequences that have no
+         canvas bars of their own. z-index 20: above the scene + HUD,
+         below the dialogue box (28) and the SKIP buttons (26), so
+         subtitles and SKIP stay fully visible and clickable. -->
+    <div id="letterbox-top" class="letterbox-bar" aria-hidden="true"></div>
+    <div id="letterbox-bottom" class="letterbox-bar" aria-hidden="true"></div>
+
+    <!-- Top HUD -->
+    <div id="hud-top">
+      <div class="hud-character">
+        <div class="portrait-wrap">
+          <div class="portrait-aura"></div>
+          <div class="portrait-inner">
+            <img
+              src="assets/ui/nero_portrait.png"
+              alt="Nero"
+              class="portrait-img"
+              draggable="false"
+              onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+            />
+            <div class="portrait-fallback">N</div>
+          </div>
+          <img
+            src="assets/ui/portrait_frame.png"
+            alt=""
+            class="portrait-frame"
+            draggable="false"
+            onerror="this.style.display='none'"
+          />
+        </div>
+
+        <div class="hud-bars">
+          <div id="hero-name">
+            <span class="hero-main">NERO</span>
+            <span class="hero-sep">◆</span>
+            <span class="hero-title">ECHO SEEKER</span>
+          </div>
+
+          <div class="bar-shell health-shell">
+            <div class="bar-track">
+              <div id="health-lag-fill" class="bar-fill-lag"></div>
+              <div id="health-fill" class="bar-fill"></div>
+            </div>
+            <img
+              src="assets/ui/bar_frame.png"
+              alt=""
+              class="bar-frame-img"
+              draggable="false"
+              onload="this.parentElement.classList.add('has-frame')"
+              onerror="this.style.display='none'"
+            />
+          </div>
+
+          <div class="bar-shell stamina-shell">
+            <div class="bar-track">
+              <div id="echo-fill" class="bar-fill full"></div>
+            </div>
+            <img
+              src="assets/ui/bar_frame.png"
+              alt=""
+              class="bar-frame-img"
+              draggable="false"
+              onload="this.parentElement.classList.add('has-frame')"
+              onerror="this.style.display='none'"
+            />
+            <span id="dash-status-tag">DASH READY</span>
+          </div>
+
+          <div class="bar-shell invis-shell hidden">
+            <div class="bar-track">
+              <div id="invis-fill" class="bar-fill full"></div>
+            </div>
+            <img
+              src="assets/ui/bar_frame.png"
+              alt=""
+              class="bar-frame-img"
+              draggable="false"
+              onload="this.parentElement.classList.add('has-frame')"
+              onerror="this.style.display='none'"
+            />
+            <span id="invis-status-tag">VEIL READY</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="objective-banner" class="hidden">
+        <img
+          src="assets/ui/objective_frame.png"
+          alt=""
+          class="objective-bg"
+          draggable="false"
+          onerror="this.style.display='none'"
+        />
+        <div class="objective-content">
+          <span class="obj-gem">◆</span>
+          <span id="objective-text">FOLLOW THE FAINT BLUE SIGNAL</span>
+          <span class="obj-gem">◆</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div id="coin-hud" aria-label="Echo Coins">
+          <img
+            src="assets/ui/coin_icon.png"
+            alt=""
+            class="coin-img"
+            draggable="false"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';"
+          />
+          <span class="coin-fallback-gem">◆</span>
+          <span id="coin-count">0</span>
+        </div>
+
+        <button id="btn-pause" class="hud-icon-btn" aria-label="Pause">
+          <img
+            src="assets/ui/btn_pause.png"
+            alt="Pause"
+            class="hud-icon-bg"
+            draggable="false"
+            onload="this.parentElement.classList.add('has-art')"
+            onerror="this.style.display='none'"
+          />
+          <span class="hud-icon-glyph">❚❚</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="toast-banner" class="hidden">
+      <img src="assets/ui/toast_frame.png?v=63" alt="" class="toast-frame-bg" draggable="false" onerror="this.style.display='none'" />
+      <span class="toast-crystal" aria-hidden="true">◆</span>
+      <span id="toast-text">PROGRESS SAVED</span>
+    </div>
+
+    <!-- TEMP DEV TESTING BUTTONS (Plain minimal side FS & SKIP — easy to delete before release) -->
+    <div id="dev-quick-bar" aria-label="Dev Controls">
+      <button id="dev-btn-fs" type="button">FS</button>
+      <button id="dev-btn-skip" type="button">SKIP</button>
+    </div>
+
+    <!-- One-Tap Real-Time FPS Pill (Tap anytime to hide/show!) -->
+    <button id="fps-pill" class="fps-pill fps-good" aria-label="Toggle FPS Counter">
+      <span class="fps-dot"></span>
+      <span id="fps-pill-text">— FPS</span>
+    </button>
+
+    <!-- Non-Blocking Echo Whisper & Guided Tutorial Banner -->
+    <div id="story-whisper" class="story-whisper hidden" aria-live="polite">
+      <div id="story-whisper-speaker" class="whisper-speaker">NYRA • ECHO WHISPER</div>
+      <div id="story-whisper-text" class="whisper-text">""</div>
+    </div>
+
+    <div id="story-tutorial" class="story-tutorial hidden">
+      <span class="tut-crystal" aria-hidden="true">◆</span>
+      <span id="story-tutorial-text">TAP SHADOW DASH TO CROSS THE GAP</span>
+      <span class="tut-sweep" aria-hidden="true"></span>
+    </div>
+
+    <!-- Cinematic Dark Fantasy Story Dialogue Overlay -->
+    <div id="story-dialogue" class="story-dialogue hidden">
+      <button id="btn-story-skip" class="story-skip-btn hidden" aria-label="Skip Dialogue">SKIP ▸▸</button>
+      <div id="story-dialogue-card" class="story-dialogue-card speaker-nyra">
+        <div class="story-portrait-shell">
+          <div class="story-portrait-glow"></div>
+          <img
+            id="story-portrait-img"
+            src="assets/ui/nyra_portrait.png"
+            alt=""
+            class="story-portrait-img"
+            draggable="false"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+          />
+          <div id="story-portrait-fallback" class="story-portrait-fallback">N</div>
+        </div>
+        <div class="story-dialogue-body">
+          <div class="story-speaker-row">
+            <span id="story-speaker-name" class="story-speaker-name">NYRA</span>
+            <span class="story-speaker-sep">◆</span>
+            <span id="story-speaker-role" class="story-speaker-role">WINGED ECHO GUARDIAN</span>
+          </div>
+          <p id="story-dialogue-text" class="story-dialogue-text"></p>
+          <div id="story-next-hint" class="story-next-hint dim">TAP TO CONTINUE ▸</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Historical Dark Fantasy Controls -->
+    <div id="controls-layer">
+      <div id="move-pad">
+        <div id="btn-left" class="img-btn arrow-btn" role="button" tabindex="0" aria-label="Move Left">
+          <img src="assets/ui/btn_left.png" alt="Left" draggable="false" />
+        </div>
+        <div id="btn-right" class="img-btn arrow-btn" role="button" tabindex="0" aria-label="Move Right">
+          <img
+            src="assets/ui/btn_right.png"
+            alt="Right"
+            draggable="false"
+            onerror="this.onerror=null;this.src='assets/ui/btn_left.png';this.classList.add('flip-x');"
+          />
+        </div>
+      </div>
+
+      <div id="action-pad">
+        <div id="btn-interact" class="img-btn action-btn bind-ready" role="button" tabindex="0" aria-label="Echo Thunder Bind">
+          <img src="assets/ui/btn_interact.png" alt="Thunder Bind" draggable="false" />
+          <span class="cd-veil" aria-hidden="true"></span>
+        </div>
+
+        <div id="btn-dash" class="img-btn action-btn dash-ready" role="button" tabindex="0" aria-label="Dash">
+          <img src="assets/ui/btn_dash.png" alt="Dash" draggable="false" />
+          <span class="cd-veil" aria-hidden="true"></span>
+        </div>
+
+        <div id="btn-invis" class="img-btn action-btn invis-ready hidden" role="button" tabindex="0" aria-label="Shadow Veil">
+          <!-- btn_invis.png does not exist in assets/ui; use btn_slide.png
+               directly (it was already the onerror fallback, so the icon
+               players see is unchanged) to avoid a failed request. -->
+          <img
+            src="assets/ui/btn_slide.png"
+            alt="Veil"
+            draggable="false"
+            onerror="this.onerror=null;this.src='assets/ui/btn_slide.png';"
+          />
+        </div>
+
+        <div id="btn-slash" class="img-btn action-btn" role="button" tabindex="0" aria-label="Slash">
+          <img src="assets/ui/btn_slash.png" alt="Slash" draggable="false" />
+        </div>
+
+        <div id="btn-jump" class="img-btn action-btn" role="button" tabindex="0" aria-label="Jump">
+          <img src="assets/ui/btn_jump.png" alt="Jump" draggable="false" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause & Settings Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="overlay-crest">◆  ECHO : THE LAST SIGNAL  ◆</div>
+        <h2>PAUSED</h2>
+        <p id="pause-mission-title" class="overlay-sub">WORLD 1-1 : THE AWAKENING</p>
+
+        <div class="settings-box">
+          <div class="settings-label">GRAPHICS QUALITY</div>
+          <div id="graphics-options" class="graphics-grid">
+            <button class="gfx-btn" data-preset="low">LOW</button>
+            <button class="gfx-btn" data-preset="medium">MEDIUM</button>
+            <button class="gfx-btn" data-preset="high">HIGH</button>
+            <button class="gfx-btn" data-preset="ultra">ULTRA</button>
+            <button class="gfx-btn" data-preset="extremely_ultra">EXTREME</button>
+          </div>
+
+          <div class="settings-row">
+            <span class="settings-sub-label">RESOLUTION</span>
+            <div class="res-grid">
+              <button class="res-btn" data-res="auto">AUTO</button>
+              <button class="res-btn" data-res="480p">480p</button>
+              <button class="res-btn" data-res="540p">540p</button>
+              <button class="res-btn" data-res="720p">720p</button>
+              <button class="res-btn" data-res="1080p">1080p</button>
+              <button class="res-btn" data-res="2k">2K</button>
+              <button class="res-btn" data-res="4k">4K</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <span class="settings-sub-label">SUBTITLES</span>
+            <div class="lang-grid">
+              <button class="lang-btn" data-lang="si">සිංහල</button>
+              <button class="lang-btn" data-lang="en">ENGLISH</button>
+            </div>
+          </div>
+
+          <div class="toggle-grid">
+            <button id="tog-dark" class="tog-btn" data-opt="darkShader">DARK SHADER: ON</button>
+            <button id="tog-bloom" class="tog-btn" data-opt="bloomEnabled">BLOOM: ON</button>
+            <button id="tog-envfx" class="tog-btn" data-opt="envFxEnabled">ENV FX: ON</button>
+            <button id="tog-adapt" class="tog-btn" data-opt="adaptiveFps">AUTO FPS: ON</button>
+            <button id="tog-fps" class="tog-btn" data-opt="showFps">FPS COUNTER: ON</button>
+            <button id="tog-rays" class="tog-btn" data-opt="raysEnabled">GOD RAYS: ON</button>
+            <button id="tog-fog" class="tog-btn" data-opt="fogEnabled">FOG: ON</button>
+            <button id="tog-particles" class="tog-btn" data-opt="particlesLow">PARTICLES: FULL</button>
+          </div>
+        </div>
+
+        <div class="overlay-actions" style="margin-bottom: 10px;">
+          <button id="btn-jump-s2" class="menu-btn">▶ SECTION 02</button>
+          <button id="btn-fullscreen" class="menu-btn">⛶ FULLSCREEN</button>
+        </div>
+
+        <div class="overlay-actions">
+          <button id="btn-resume" class="menu-btn primary">RESUME</button>
+          <button id="btn-restart" class="menu-btn">RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="complete-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="overlay-crest">◆  ECHO : THE LAST SIGNAL  ◆</div>
+        <h2>MISSION COMPLETE</h2>
+        <p class="overlay-sub">THE AWAKENING</p>
+        <div class="overlay-actions">
+          <button id="btn-replay" class="menu-btn primary">REPLAY MISSION</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modular Game Scripts -->
+  <script src="js/systems/SaveSystem.js?v=63"></script>
+  <script src="js/engine/AudioManager.js?v=63"></script>
+  <script src="js/engine/AssetLoader.js?v=63"></script>
+  <script src="js/engine/GameLoop.js?v=63"></script>
+  <script src="js/engine/Input.js?v=63"></script>
+  <script src="js/engine/Camera.js?v=63"></script>
+  <script src="js/engine/Physics.js?v=63"></script>
+  <script src="js/systems/ParticleSystem.js?v=63"></script>
+  <script src="js/systems/LightingSystem.js?v=63"></script>
+  <script src="js/systems/EffectsManager.js?v=63"></script>
+  <script src="js/entities/Player.js?v=63"></script>
+  <script src="js/entities/SilentGuard.js?v=63"></script>
+  <script src="js/entities/GolemBoss.js?v=63"></script>
+  <script src="js/systems/WorldObjects.js?v=63"></script>
+  <script src="js/levels/world1_m1.js?v=63"></script>
+  <script src="js/levels/world1_s2.js?v=63"></script>
+  <script src="js/systems/ParallaxRenderer.js?v=63"></script>
+  <script src="js/systems/CinematicManager.js?v=63"></script>
+  <script src="js/systems/StorySystem.js?v=63"></script>
+  <script src="js/main.js?v=63"></script>
+
+  <script>
+    (function () {
+      const btns = document.querySelectorAll('.gfx-btn');
+      const resBtns = document.querySelectorAll('.res-btn');
+      const langBtns = document.querySelectorAll('.lang-btn');
+      const togDark = document.getElementById('tog-dark');
+      const togBloom = document.getElementById('tog-bloom');
+      const togEnv = document.getElementById('tog-envfx');
+      const togAdapt = document.getElementById('tog-adapt');
+      const togFps = document.getElementById('tog-fps');
+      const togRays = document.getElementById('tog-rays');
+      const togFog = document.getElementById('tog-fog');
+      const togParts = document.getElementById('tog-particles');
+
+      function syncAllGraphicsUI() {
+        const G = window.ECHO && window.ECHO.Graphics;
+        if (!G) return;
+        btns.forEach((b) => b.classList.toggle('active', b.dataset.preset === G.preset));
+        const curRes = String(G.options.resolutionMode || 'auto').toLowerCase();
+        resBtns.forEach((b) => b.classList.toggle('active', b.dataset.res === curRes));
+        const curLang = (window.ECHO && window.ECHO.getSubtitleLang) ? window.ECHO.getSubtitleLang() : 'si';
+        langBtns.forEach((b) => b.classList.toggle('active', b.dataset.lang === curLang));
+
+        const darkOn = G.options.darkShader !== false;
+        const bloomOn = !!G.config.bloom;
+        const envOn = G.options.envFxEnabled !== false;
+        const adaptOn = G.options.adaptiveFps !== false;
+        const fpsOn = G.options.showFps !== false;
+
+        if (togDark) {
+          togDark.textContent = darkOn ? 'DARK SHADER: ON' : 'DARK SHADER: OFF';
+          togDark.classList.toggle('active', darkOn);
+        }
+        if (togBloom) {
+          togBloom.textContent = bloomOn ? 'BLOOM: ON' : 'BLOOM: OFF';
+          togBloom.classList.toggle('active', bloomOn);
+        }
+        if (togEnv) {
+          togEnv.textContent = envOn ? 'ENV FX: ON' : 'ENV FX: OFF';
+          togEnv.classList.toggle('active', envOn);
+        }
+        if (togAdapt) {
+          togAdapt.textContent = adaptOn ? 'AUTO FPS: ON' : 'AUTO FPS: OFF';
+          togAdapt.classList.toggle('active', adaptOn);
+        }
+        if (togFps) {
+          togFps.textContent = fpsOn ? 'FPS COUNTER: ON' : 'FPS COUNTER: OFF';
+          togFps.classList.toggle('active', fpsOn);
+        }
+
+        // V18: expensive-only toggles — labels show the EFFECTIVE state
+        const raysOn = !!G.config.rays;
+        const fogOn = G.config.fogCount > 0;
+        const partsLow = G.options.particlesLow === true;
+        if (togRays) {
+          togRays.textContent = raysOn ? 'GOD RAYS: ON' : 'GOD RAYS: OFF';
+          togRays.classList.toggle('active', raysOn);
+        }
+        if (togFog) {
+          togFog.textContent = fogOn ? 'FOG: ON' : 'FOG: OFF';
+          togFog.classList.toggle('active', fogOn);
+        }
+        if (togParts) {
+          togParts.textContent = partsLow ? 'PARTICLES: LOW' : 'PARTICLES: FULL';
+          togParts.classList.toggle('active', !partsLow);
+        }
+      }
+
+      btns.forEach((b) => {
+        b.addEventListener('click', () => {
+          if (window.ECHO && window.ECHO.Graphics) {
+            window.ECHO.Graphics.setPreset(b.dataset.preset);
+            syncAllGraphicsUI();
+          }
+        });
+      });
+
+      resBtns.forEach((b) => {
+        b.addEventListener('click', () => {
+          if (window.ECHO && window.ECHO.Graphics) {
+            window.ECHO.Graphics.setOption('resolutionMode', b.dataset.res);
+            syncAllGraphicsUI();
+          }
+        });
+      });
+
+      langBtns.forEach((b) => {
+        b.addEventListener('click', () => {
+          if (window.ECHO && window.ECHO.setSubtitleLang) {
+            window.ECHO.setSubtitleLang(b.dataset.lang);
+            syncAllGraphicsUI();
+          }
+        });
+      });
+
+      [togDark, togBloom, togEnv, togAdapt, togFps, togRays, togFog, togParts].forEach((btn) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          const G = window.ECHO && window.ECHO.Graphics;
+          if (!G) return;
+          const key = btn.dataset.opt;
+          if (key === 'bloomEnabled') {
+            G.setOption('bloomEnabled', !G.config.bloom);
+          } else if (key === 'raysEnabled') {
+            // V18: GOD RAYS — toggle the EFFECTIVE state (preset or override)
+            G.setOption('raysEnabled', !G.config.rays);
+          } else if (key === 'fogEnabled') {
+            G.setOption('fogEnabled', !(G.config.fogCount > 0));
+          } else if (key === 'particlesLow') {
+            G.setOption('particlesLow', !(G.options.particlesLow === true));
+          } else {
+            G.setOption(key, !(G.options[key] !== false));
+          }
+          syncAllGraphicsUI();
+        });
+      });
+
+      if (window.ECHO) window.ECHO.syncGraphicsUI = syncAllGraphicsUI;
+      syncAllGraphicsUI();
+
+      const fsBtn = document.getElementById('btn-fullscreen');
+      const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+      if (fsBtn && (isStandalone || !document.fullscreenEnabled)) {
+        fsBtn.classList.add('hidden');
+      } else if (fsBtn) {
+        function syncFsLabel() {
+          fsBtn.textContent = document.fullscreenElement ? '⛶ EXIT FULL' : '⛶ FULLSCREEN';
+        }
+        document.addEventListener('fullscreenchange', syncFsLabel);
+        syncFsLabel();
+      }
+    })();
+  </script>
+</body>
+</html>
